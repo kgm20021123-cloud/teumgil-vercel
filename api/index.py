@@ -50,6 +50,8 @@ class handler(T.Handler):
         u = urlsplit(self.path)
         q = parse_qs(u.query, keep_blank_values=True)
         p = q.pop("__p", [None])[0]
+        if p is not None:
+            q.pop("path", None)   # vercel.json의 :path* 값을 Vercel이 ?path=... 로 덧붙임 → 함께 뺌
         path = u.path or "/"
         if path.rstrip("/") in ("/api/index", "/api/index.py") or path == "":
             path = p or "/"
