@@ -45,14 +45,18 @@ def _crowd_tick():
 
 class handler(T.Handler):
     def _fix_path(self):
+        """vercel.json이 붙인 __p를 빼고 원래 주소로 맞춤.
+        Vercel은 (1) /api/index?__p=/원래주소 로 주거나 (2) 원래 주소 뒤에 ?__p=... 를 덧붙여 줄 수 있어 둘 다 처리"""
         u = urlsplit(self.path)
-        if u.path.rstrip("/") in ("/api/index", "/api/index.py"):
-            q = parse_qs(u.query, keep_blank_values=True)
-            p = (q.pop("__p", ["/"])[0] or "/")
-            if not p.startswith("/"):
-                p = "/" + p
-            rest = urlencode(q, doseq=True)
-            self.path = quote(p, safe="/%:@&=+$,;~-._") + ("?" + rest if rest else "")
+        q = parse_qs(u.query, keep_blank_values=True)
+        p = q.pop("__p", [None])[0]
+        path = u.path or "/"
+        if path.rstrip("/") in ("/api/index", "/api/index.py") or path == "":
+            path = p or "/"
+        if not path.startswith("/"):
+            path = "/" + path
+        rest = urlencode(q, doseq=True)
+        self.path = quote(path, safe="/%:@&=+$,;~-._") + ("?" + rest if rest else "")
 
     def _prep(self):
         self._fix_path()
