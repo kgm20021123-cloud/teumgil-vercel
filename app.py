@@ -136,6 +136,34 @@ def _campus_list(fresh=False):
     CAMPUS_LIST.update(t=now, data=out)
     return out, None
 
+SMOKE_BASE = [[127.009759, 37.583312, "한성대학교 학송관 옆 흡연부스"]]   # 서울특별시 성북구_흡연구역(2026.2.23) 중 서비스 범위 안 (나머지는 건물 옥상·실내·범위 밖)
+def _smoke_points():
+    pts = [list(p) for p in SMOKE_BASE]
+    d = CAMPUS_LIST.get("data")
+    if d is None:
+        try:
+            d, _ = _campus_list()
+        except Exception:
+            d = None
+    for r in (d or {}).get("rows") or []:
+        if "흡연" in (r.get("type") or "") and r.get("pts"):
+            x, y = r["pts"][0][0], r["pts"][0][1]
+            if all(abs(x - p[0]) > 0.00012 or abs(y - p[1]) > 0.0001 for p in pts):
+                pts.append([x, y, ((r.get("b") or "") + " 흡연장").strip()])
+    return pts
+
+def _near_list(paths, items, R, fmt):
+    """v9.8: 경로(들) 꼭짓점에서 R m 안(반경이 있으면 반경+R)인 항목 [fmt(항목, 거리)]"""
+    import math as _m
+    c = _m.cos(_m.radians(37.58)); out = []
+    pts = [p for pa in (paths or []) for p in pa]
+    for x, y, it in items:
+        d = min((_m.hypot((p[0] - x) * c, p[1] - y) * 111320 for p in pts), default=1e9)
+        r = (it[5] if isinstance(it, list) and len(it) > 5 and isinstance(it[5], (int, float)) and it is not None and len(it) == 8 else 0) or 0
+        if d <= R + r:
+            out.append(fmt(it, d))
+    return out
+
 def _campus_clean_rows(body):
     rows, n_pts = [], 0
     for o in (body.get("rows") or [])[:400]:
@@ -374,6 +402,60 @@ def _air_grade(v, cuts):
     if v is None:
         return None
     return "좋음" if v <= cuts[0] else "보통" if v <= cuts[1] else "나쁨" if v <= cuts[2] else "매우나쁨"
+# ---------- v9.8: 공사·통제 알림 (서울 열린데이터광장 '실시간 돌발정보' AccInfo, TOPIS) ----------
+#  같은 서울시 키(SEOUL_OPEN_KEY), 10분마다 한 번. 좌표는 GRS80 중부원점(EPSG:5181) → 경위도로 바꿈. 한성대 반경 3km 안만
+INC_CACHE = {"t": 0.0, "items": [], "ok": False, "reason": ""}
+INC_LOCK = threading.Lock()
+ACC_TYPE = {"A01": "교통사고", "A02": "차량고장", "A03": "보행사고", "A04": "공사", "A05": "낙하물", "A06": "버스사고", "A07": "지하철사고", "A08": "화재",
+            "A09": "기상·재난", "A10": "집회·행사", "A11": "기타", "A12": "제보", "A13": "단순정보"}
+def _tm5181_to_wgs(x, y):
+    import math as m
+    a = 6378137.0; f = 1 / 298.257222101; e2 = f * (2 - f); ep2 = e2 / (1 - e2)
+    lat0, lon0, k0, FE, FN = m.radians(38.0), m.radians(127.0), 1.0, 200000.0, 500000.0
+    def M(p):
+        return a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * p - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * m.sin(2 * p)
+                    + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * m.sin(4 * p) - (35 * e2 ** 3 / 3072) * m.sin(6 * p))
+    M1 = M(lat0) + (y - FN) / k0
+    mu = M1 / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256)); e1 = (1 - m.sqrt(1 - e2)) / (1 + m.sqrt(1 - e2))
+    p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * m.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * m.sin(4 * mu) + (151 * e1 ** 3 / 96) * m.sin(6 * mu) + (1097 * e1 ** 4 / 512) * m.sin(8 * mu)
+    C1 = ep2 * m.cos(p1) ** 2; T1 = m.tan(p1) ** 2; N1 = a / m.sqrt(1 - e2 * m.sin(p1) ** 2); R1 = a * (1 - e2) / (1 - e2 * m.sin(p1) ** 2) ** 1.5
+    D = (x - FE) / (N1 * k0)
+    lat = p1 - (N1 * m.tan(p1) / R1) * (D ** 2 / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2 - 9 * ep2) * D ** 4 / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 ** 2 - 252 * ep2 - 3 * C1 ** 2) * D ** 6 / 720)
+    lon = lon0 + (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 ** 2 + 8 * ep2 + 24 * T1 ** 2) * D ** 5 / 120) / m.cos(p1)
+    return m.degrees(lon), m.degrees(lat)
+def get_incidents():
+    key = load_seoul_key()
+    if not key:
+        return {"ok": False, "reason": "no_key", "items": []}
+    with INC_LOCK:
+        if time.time() - INC_CACHE["t"] > CROWD_TTL:
+            try:
+                url = "http://openapi.seoul.go.kr:8088/%s/xml/AccInfo/1/1000/" % key   # AccInfo 는 xml 만 됨
+                with urlopen(Request(url, headers={"User-Agent": "teumgil"}), timeout=8) as r:
+                    import xml.etree.ElementTree as _ET
+                    root = _ET.fromstring(r.read())
+                rows = [{c.tag: (c.text or "").strip() for c in row} for row in root.iter("row")]
+                items = []
+                import math as _m
+                for it in rows:
+                    try:
+                        lon, lat = _tm5181_to_wgs(float(it.get("grs80tm_x")), float(it.get("grs80tm_y")))
+                    except Exception:
+                        continue
+                    if _m.hypot((lon - 127.0102) * 88200, (lat - 37.5826) * 111320) > 3000:
+                        continue
+                    t = str(it.get("acc_type") or "")
+                    def dt(dd, tt):
+                        dd = str(dd or ""); tt = str(tt or ""); tt = tt.zfill(4) if len(tt) <= 4 else tt.zfill(6)
+                        return (dd[:4] + "-" + dd[4:6] + "-" + dd[6:8] + " " + tt[:2] + ":" + tt[2:4]) if len(dd) == 8 else ""
+                    items.append({"id": str(it.get("acc_id") or ""), "type": ACC_TYPE.get(t, t), "info": " ".join(str(it.get("acc_info") or "").split())[:200],
+                                  "start": dt(it.get("occr_date"), it.get("occr_time")), "end": dt(it.get("exp_clr_date"), it.get("exp_clr_time")),
+                                  "x": round(lon, 6), "y": round(lat, 6)})
+                INC_CACHE.update({"t": time.time(), "items": items, "ok": True, "reason": "", "n_all": len(rows)})
+            except Exception as e:
+                INC_CACHE.update({"t": time.time() - CROWD_TTL + 60, "ok": False, "reason": str(e)[:120]})
+        return {"ok": INC_CACHE["ok"], "reason": INC_CACHE["reason"], "items": INC_CACHE["items"], "n_all": INC_CACHE.get("n_all", 0)}
+
 def get_air(lat, lon):
     key = load_seoul_key()
     if not key:
@@ -742,6 +824,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(200, res)
                 return
 
+            if self.path.split("?")[0] == "/api/incidents":   # v9.8: 공사·통제 알림 (서울 실시간 돌발정보)
+                self.send_json(200, get_incidents())
+                return
+
             if self.path.split("?")[0] == "/api/pet_places":   # v9.7.2: 반려동물 동반 가능 장소 (한국관광공사)
                 from urllib.parse import parse_qs as _pq
                 q = _pq(self.path.partition("?")[2])
@@ -851,7 +937,7 @@ class Handler(SimpleHTTPRequestHandler):
                 except (TypeError, ValueError):
                     ENGINE._tl.shade = 0.0
                 ex = {}   # v9.7.2: 지침 추가 조건 (0 없음 ~ 2 강하게)
-                for bk, ek in (("w_green", "wg"), ("w_light", "wl"), ("w_noise", "wn"), ("w_crowd", "wq"), ("w_blind", "wb"), ("w_stream", "ws"), ("w_bike", "wk")):
+                for bk, ek in (("w_green", "wg"), ("w_light", "wl"), ("w_noise", "wn"), ("w_crowd", "wq"), ("w_blind", "wb"), ("w_stream", "ws"), ("w_bike", "wk"), ("w_acc", "wa"), ("w_smoke", "wm")):
                     try:
                         v = max(0.0, min(2.0, float(body.get(bk, 0) or 0)))
                     except (TypeError, ValueError):
@@ -863,6 +949,8 @@ class Handler(SimpleHTTPRequestHandler):
                 crowd_on = crowd_live or 11 <= hr <= 21   # 붐비는 곳 피하기는 사람이 많은 시간(S-DoT 유동인구 시간대별 평균 기준 11~21시)에만
                 if "wq" in ex and not crowd_on:
                     ex.pop("wq")
+                if "wm" in ex:   # v9.8: 흡연장 = 성북구 흡연구역(2026.2) 중 경로 범위 + 교내 표시 시트의 '흡연장'
+                    ENGINE.set_smoke(_smoke_points())
                 ENGINE._tl.extra = ex
                 wps = (body.get("waypoints") or [])[:3]   # v9.5.1: 경유지 (최대 3곳)
                 if wps:
@@ -889,6 +977,13 @@ class Handler(SimpleHTTPRequestHandler):
                     if body.get("want_toilets"):   # v9.7.2: 경로 150m 안 공중화장실 + (2차) 200m 안 쉼터
                         res["toilets"] = ENGINE.near_toilets(paths_)
                         res["shelters"] = ENGINE.near_shelters(paths_, month=_dt.now(_tz(_td(hours=9))).month)
+                    acc_path = (res.get("accessible") or {}).get("path") if isinstance(res.get("accessible"), dict) else None
+                    if "wa" in ex or body.get("want_acc"):   # v9.8: 경로 근처 보행자 교통사고 다발지역
+                        res["acc_areas"] = _near_list(paths_, [(a[3], a[4], a) for a in ENGINE.ACC], 60, lambda a, d: {"type": a[0], "year": a[1], "name": a[2], "x": a[3], "y": a[4], "r": a[5], "n": a[6], "dead": a[7], "on": d <= a[5]})
+                    if "wg" in ex:   # v9.8: 경로 근처 볼거리 (문화재·관광지·문화시설)
+                        res["sights"] = _near_list(paths_, [(t[2], t[3], t) for t in ENGINE.SIGHTS], 120, lambda t, d: {"name": t[0], "kind": t[1], "x": t[2], "y": t[3], "en": t[4], "zh": t[5], "d": round(d)})
+                    if "wm" in ex:
+                        res["smoke"] = _near_list(paths_, [(p[0], p[1], p) for p in ENGINE.smoke_pts], 60, lambda p, d: {"name": p[2] if len(p) > 2 else "흡연장", "x": p[0], "y": p[1], "d": round(d)})
                     if body.get("want_bikes"):   # v9.7.2 2차: 경로 200m 안 따릉이 대여소
                         res["bikes"] = ENGINE.near_bikes(paths_)
                 self.send_json(200 if "error" not in res else 404, res)
