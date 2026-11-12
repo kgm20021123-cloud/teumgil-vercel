@@ -3,7 +3,7 @@
     "api/index.py": {
       "maxDuration": 60,
       "memory": 2048,
-      "includeFiles": "{app.py,walk_engine3.py,hansung_walkability_prototype_v9.7.8.html,data/**}"
+      "includeFiles": "{app.py,walk_engine3.py,hansung_walkability_prototype_v9.7.9.html,data/**}"
     }
   },
   "rewrites": [

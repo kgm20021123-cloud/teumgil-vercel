@@ -25,7 +25,7 @@ HOST = "0.0.0.0"                         # 클라우드(Render)에서는 외부 
 PORT = int(os.environ.get("PORT", "5173"))  # Render가 정해주는 포트 사용
 # 브라우저에 공개해도 되는 파일만 허용 (파이썬 코드·설정 파일은 노출 안 함)
 PUBLIC_FILES = {"/manifest.json", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/bugi.png", "/bugi_anim.webp", "/favicon.ico", "/sw.js", "/bugi_maint.webp"}
-HTML_FILE = BASE_DIR / "hansung_walkability_prototype_v9.7.8.html"
+HTML_FILE = BASE_DIR / "hansung_walkability_prototype_v9.7.9.html"
 GRAPH_FILE = BASE_DIR / "data" / "walk_graph_v10_2.json.gz"
 CONFIG_FILE = BASE_DIR / "config.json"
 MARKER = "__KAKAO_JS_KEY__"
@@ -90,6 +90,51 @@ def _campus_to_sheet(who, rows, gone):
     except Exception as e:
         print("[교내] 구글 시트 저장 실패:", e, flush=True)
         return False, "sheet_fail"
+
+# v9.7.9: 교내 표시 모드 왼쪽 창 - 시트 '교내 표시'에 저장된 기록 읽기 (Apps Script kind='campus_list', 같은 ID는 최신 줄만·삭제 뺌)
+CAMPUS_LIST = {"t": 0, "data": None}
+def _campus_pts(txt):
+    pts = []
+    for q in str(txt or "").split(";"):
+        try:
+            lat, lon = [float(x) for x in q.strip().split(",")[:2]]
+        except Exception:
+            continue
+        if 126.9 < lon < 127.1 and 37.5 < lat < 37.66:
+            pts.append([lon, lat])
+    return pts
+
+def _campus_list(fresh=False):
+    if not GUIDE_SHEET_URL or not GUIDE_SHEET_SECRET:
+        return None, "sheet_off"
+    now = time.time()
+    if CAMPUS_LIST["data"] is not None and now - CAMPUS_LIST["t"] < (5 if fresh else 60):
+        return CAMPUS_LIST["data"], None
+    data = json.dumps({"kind": "campus_list", "secret": GUIDE_SHEET_SECRET}).encode("utf-8")
+    try:
+        req = Request(GUIDE_SHEET_URL, data=data, headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (teumgil-server)"})
+        with urlopen(req, timeout=25) as r:
+            d = json.loads(r.read(6_000_000).decode("utf-8", "replace"))
+    except Exception as e:
+        print("[교내] 시트 목록 읽기 실패:", e, flush=True)
+        return None, "sheet_fail"
+    if not d.get("ok"):
+        print("[교내] 시트 목록 응답:", str(d)[:200], flush=True)
+        return None, "sheet_error"
+    if "rows" not in d:
+        return None, "old_script"   # Apps Script가 예전 버전 (campus_list를 모름)
+    rows = []
+    for r in d.get("rows") or []:
+        if not isinstance(r, list) or len(r) < 11:
+            continue
+        r = [str(x if x is not None else "") for x in r[:11]]
+        if not r[2] or r[3] == "삭제":
+            continue
+        rows.append({"t": r[0], "who": r[1], "id": r[2], "sect": r[3], "type": r[4], "b": r[5], "f": r[6], "name": re.sub(r"^(\d+)\.0$", r"\1", r[7].lstrip("'")),
+                     "pts": _campus_pts(r[8]), "acc": r[9], "memo": r[10]})
+    out = {"ok": True, "at": time.strftime("%m-%d %H:%M", time.gmtime(now + 9 * 3600)), "rows": rows}
+    CAMPUS_LIST.update(t=now, data=out)
+    return out, None
 
 def _campus_clean_rows(body):
     rows, n_pts = [], 0
@@ -667,6 +712,11 @@ class Handler(SimpleHTTPRequestHandler):
                     self.send_json(403, {"error": "key"})
                     return
                 self.send_json(200, {"count": len(GUIDE_LOG), "items": list(GUIDE_LOG)[::-1]})
+                return
+
+            if self.path.split("?")[0] == "/api/campus_list":   # v9.7.9: 교내 표시 모드 왼쪽 창 (저장된 기록)
+                d, err = _campus_list("fresh=1" in self.path)
+                self.send_json(200 if d else 502, d if d else {"ok": False, "error": err})
                 return
 
             if self.path.split("?")[0] == "/api/crowd":   # v9.7.2 2차: 실시간 혼잡도 확인용

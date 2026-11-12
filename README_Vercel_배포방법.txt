@@ -1,13 +1,13 @@
-틈길 v9.7.8 - Vercel 예비 서버 배포 방법
+틈길 v9.7.9 - Vercel 예비 서버 배포 방법
 ==========================================
 
 [이 폴더에 들어 있는 것]
   api/index.py      Vercel이 요청마다 부르는 입구 (app.py를 그대로 사용)
   vercel.json       주소 연결 규칙, 함수 설정(최대 60초, 메모리 2GB)
   requirements.txt  비어 있음 (파이썬 기본 기능만 사용)
-  app.py, walk_engine3.py, hansung_walkability_prototype_v9.7.8.html  (Render용과 같은 파일)
+  app.py, walk_engine3.py, hansung_walkability_prototype_v9.7.9.html  (Render용과 같은 파일)
 
-[직접 복사해 넣을 것]  ※ Render 저장소에 있는 파일 그대로
+[직접 복사해 넣을 것]  ※ 바탕화면 v9.7.8_vercel 폴더에서 그대로 복사 (v9.7.9에서 바뀐 것 없음)
   data/walk_graph_v10_2.json.gz     → 이 폴더 안 data/ 에
   public/ 폴더를 만들고 그 안에:
      voice/ 폴더 통째로 (워킹부기 음성)
@@ -16,16 +16,21 @@
      bugi.png, bugi_anim.webp, bugi_maint.webp
 
   최종 모양
-    v9.7.8_vercel/
+    v9.7.9_vercel/
       api/index.py
       data/walk_graph_v10_2.json.gz
       public/voice/...  public/icon-192.png ...
-      app.py  walk_engine3.py  hansung_walkability_prototype_v9.7.8.html
+      app.py  walk_engine3.py  hansung_walkability_prototype_v9.7.9.html
       vercel.json  requirements.txt
 
   ※ config.json(키 파일)은 넣지 말 것. 키는 Vercel 환경변수로만.
 
-[올리기]
+[이미 teumgil-vercel 저장소가 있다면 (v9.7.8에서 업데이트)]
+  저장소에서 hansung_walkability_prototype_v9.7.8.html 을 지우고, 아래 파일만 덮어 올리면 됨
+     app.py, walk_engine3.py, hansung_walkability_prototype_v9.7.9.html, vercel.json, api/index.py
+  data/, public/ 은 그대로 둠
+
+[처음 올릴 때]
   1. GitHub에 새 저장소(예: teumgil-vercel, Private)를 만들고 위 폴더 내용을 올림
   2. vercel.com 로그인 → Add New → Project → 그 저장소 Import
      Framework Preset: Other / Root Directory: 그대로 / Build 설정: 건드리지 않음
