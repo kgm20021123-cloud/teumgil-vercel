@@ -621,6 +621,8 @@ def make_html(host=""):
         raw = raw.replace("const BOMB_OFF=false;", "const BOMB_OFF=true;", 1)
     # 사이트 구분 표시: Render 환경변수 SITE_LABEL (예: 테스트)이 있으면 제목·화면에 표시
     label = os.environ.get("SITE_LABEL", "").strip()
+    if os.environ.get("SHOW_LABEL", "1").strip() == "0":   # v9.8.6: SHOW_LABEL=0이면 화면 표시만 끔 (시트 기록 GUIDE_SITE는 그대로 SITE_LABEL)
+        label = ""
     m = re.search(r"<title>(.*?)</title>", raw)
     title = m.group(1) if m else "틈길"
     if label:
