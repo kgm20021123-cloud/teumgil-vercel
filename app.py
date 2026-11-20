@@ -136,7 +136,9 @@ def _campus_list(fresh=False):
     CAMPUS_LIST.update(t=now, data=out)
     return out, None
 
-SMOKE_BASE = [[127.009759, 37.583312, "한성대학교 학송관 옆 흡연부스"]]   # 서울특별시 성북구_흡연구역(2026.2.23) 중 서비스 범위 안 (나머지는 건물 옥상·실내·범위 밖)
+SMOKE_BASE = [[127.009759, 37.583312, "한성대학교 학송관 옆 흡연부스"],
+              # v9.8.5: 교내 표시 시트(2026-11-20) 교내 흡연장 (학송관은 위와 같은 곳)
+              [127.009552, 37.581667, "공학관 B동 흡연장"], [127.010495, 37.582438, "미래관(학술정보관) 흡연장"], [127.010402, 37.58317, "우촌관(대학본부) 흡연장"]]   # 서울특별시 성북구_흡연구역(2026.2.23) 중 서비스 범위 안 (나머지는 건물 옥상·실내·범위 밖)
 def _smoke_points():
     pts = [list(p) for p in SMOKE_BASE]
     d = CAMPUS_LIST.get("data")
@@ -624,9 +626,10 @@ def make_html(host=""):
     if label:
         title = f"[{label}] " + title
         raw = raw.replace(m.group(0), f"<title>{title}</title>", 1) if m else raw
-        badge = (f'<div style="position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:99999;background:#e8590c;color:#fff;'
+        badge = (f'<div id="siteLabel" style="position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:99999;background:#e8590c;color:#fff;'
                  f'font:700 12px sans-serif;padding:3px 12px;border-radius:12px;pointer-events:none;opacity:.92">{label} 버전</div>')
-        raw = raw.replace("<body>", "<body>" + badge, 1) if "<body>" in raw else raw.replace("</header>", "</header>" + badge, 1)
+        bm = re.search(r"<body[^>]*>", raw)   # v9.8.3: <body class="notranslate"> 처럼 속성이 붙어도 바로 뒤에 넣음
+        raw = (raw[:bm.end()] + badge + raw[bm.end():]) if bm else raw.replace("</header>", "</header>" + badge, 1)
     # 카카오톡·SNS 링크 미리보기용 정보
     base = f"https://{host}" if host else ""
     og = (f'<meta property="og:title" content="{title}">'
@@ -694,9 +697,15 @@ class Handler(SimpleHTTPRequestHandler):
     extensions_map = dict(SimpleHTTPRequestHandler.extensions_map, **{".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".webp": "image/webp", ".mp3": "audio/mpeg"})
 
     def end_headers(self):
-        if self.path.startswith("/voice/"):   # v9.4: 음성 파일은 하루 동안 브라우저에 저장 (버전이 바뀌면 ?v= 로 새로 받음)
-            self.send_header("Cache-Control", "public, max-age=86400")
-        else:
+        # v9.8.1: 캐시 정리 - 화면(html)은 do_GET에서 직접 'no-cache'(저장하되 매번 바뀌었는지 확인), 여기서는 그 밖의 응답
+        p = self.path.split("?", 1)[0]
+        if getattr(self, "_cc", None):
+            self.send_header("Cache-Control", self._cc)
+        elif p.startswith("/voice/"):   # 음성은 화면이 ?v=버전 을 붙여 부름 → 7일 저장 (버전이 바뀌면 새 주소라 새로 받음)
+            self.send_header("Cache-Control", "public, max-age=604800")
+        elif p in ("/bugi.png", "/bugi_anim.webp", "/bugi_maint.webp", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/favicon.ico"):
+            self.send_header("Cache-Control", "public, max-age=86400")   # 이미지는 ?v= 없이 부르므로 1일만 (바꾼 그림이 늦어도 하루 뒤 반영)
+        else:   # API·sw.js·manifest.json 등은 저장하지 않음
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         super().end_headers()
 
@@ -754,19 +763,31 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        self._cc = None
         if self.maint_block_get():
             return
         try:
             if self.path.split("?", 1)[0] in ("/", "/index.html"):   # v9.6.1: ?fast=0 같은 주소 뒤 설정도 받음
                 data = make_html(self.headers.get("Host", "")).encode("utf-8")
+                # v9.8.1: 화면 파일은 저장하되 매번 확인 → 바뀌지 않았으면 304 (2.6MB를 다시 받지 않음)
+                etag = 'W/"' + hashlib.sha1(data).hexdigest()[:20] + '"'
+                self._cc = "no-cache"
+                inm = self.headers.get("If-None-Match", "") or ""
+                if etag in [t.strip() for t in inm.split(",")]:
+                    self.send_response(304)
+                    self.send_header("ETag", etag)
+                    self.send_header("Vary", "Accept-Encoding")
+                    self.end_headers()
+                    return
                 gz = "gzip" in (self.headers.get("Accept-Encoding", "") or "")
                 if gz:  # v9.2.9: 다국어 사전으로 커진 화면 파일을 압축해서 보냄 (약 690KB → 200KB 정도)
                     data = gzip.compress(data, 6)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("ETag", etag)
+                self.send_header("Vary", "Accept-Encoding")
                 if gz:
                     self.send_header("Content-Encoding", "gzip")
-                    self.send_header("Vary", "Accept-Encoding")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -841,6 +862,10 @@ class Handler(SimpleHTTPRequestHandler):
                     self.send_json(200, {"ok": False, "reason": "out_of_area"})
                     return
                 self.send_json(200, get_pet_places(lat, lon, r))
+                return
+
+            if self.path.split("?")[0] == "/api/bikes":   # v9.8.5: 홈 칩 '따릉이' - 대여소 [경도, 위도, 이름] (남은 자전거 수 자료는 없음)
+                self.send_json(200, {"bikes": ENGINE.bikes})
                 return
 
             if self.path.split("?")[0] == "/api/stream_layer":   # v9.7.2: 지도에 그릴 성북천 산책로·출입구
@@ -918,6 +943,7 @@ class Handler(SimpleHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length).decode("utf-8"))
                 places = body.get("places") or []
+                ENGINE._tl.night = bool(body.get("night")); ENGINE._tl.night_hit = False   # v9.8.5
                 if len(places) > 60:
                     places = places[:60]
                 res = ENGINE.recommend(float(body["start_x"]), float(body["start_y"]), places, s_exits=body.get("s_exits") or None,
@@ -932,6 +958,7 @@ class Handler(SimpleHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length).decode("utf-8"))
                 ENGINE._tl.legacy = bool(body.get("legacy"))   # v9.6.1: 비교 모드(?fast=0) - 예전 탐색 방식
+                ENGINE._tl.night = bool(body.get("night")); ENGINE._tl.night_hit = False   # v9.8.5: 밤 23~7시(휴대폰 시각, 한국 시간)엔 연결통로 빼기
                 try:
                     ENGINE._tl.shade = max(0.0, min(2.0, float(body.get("w_shade", 0) or 0)))   # v9.7.2: 지침 '그늘진 길' (0 없음, 1 보통, 2 강하게)
                 except (TypeError, ValueError):
@@ -957,15 +984,25 @@ class Handler(SimpleHTTPRequestHandler):
                     pts = [{"x": body["start_x"], "y": body["start_y"], "exits": body.get("s_exits")}] + \
                           [{"x": w["x"], "y": w["y"], "exits": w.get("exits")} for w in wps] + \
                           [{"x": body["end_x"], "y": body["end_y"], "exits": body.get("e_exits")}]
-                    res = ENGINE.compare_multi(pts, w_terrain=float(body.get("w_terrain", 1.0)), w_cross_sig=float(body.get("w_cross", 1.0)),
+                    calc = lambda: ENGINE.compare_multi(pts, w_terrain=float(body.get("w_terrain", 1.0)), w_cross_sig=float(body.get("w_cross", 1.0)),
                                                w_dist=float(body.get("w_dist", 1.0)), s_elev=body.get("s_elev") or None, e_elev=body.get("e_elev") or None)
                 else:
-                    res = ENGINE.compare4(float(body["start_x"]), float(body["start_y"]), float(body["end_x"]), float(body["end_y"]),
+                    calc = lambda: ENGINE.compare4(float(body["start_x"]), float(body["start_y"]), float(body["end_x"]), float(body["end_y"]),
                                      w_terrain=float(body.get("w_terrain", 1.0)), w_cross_sig=float(body.get("w_cross", 1.0)), w_dist=float(body.get("w_dist", 1.0)),
                                      s_exits=body.get("s_exits") or None, e_exits=body.get("e_exits") or None,
                                      s_elev=body.get("s_elev") or None, e_elev=body.get("e_elev") or None)
+                res = calc()
                 if "error" not in res:
                     res["crowd_on"] = crowd_on
+                    if ENGINE._tl.night and getattr(ENGINE._tl, "night_hit", False):   # 밤에 연결통로를 만났으면 낮 결과와 견줘 경로가 바뀐 때만 화면에 안내
+                        ENGINE._tl.night = False
+                        try:
+                            day_ = calc()
+                        finally:
+                            ENGINE._tl.night = True
+                        pth = lambda r_, k_: r_[k_].get("path") if isinstance(r_.get(k_), dict) else None
+                        if any(pth(day_, k_) != pth(res, k_) for k_ in ("accessible", "shortest", "safe", "barrier_free")):
+                            res["night_off"] = True
                     if crowd_live and "wq" in ex:
                         res["crowd_live"] = CROWD_STATE.get("levels") or {}
                     if float(body.get("w_crowd", 0) or 0) > 0:   # v9.7.2 2차: 지도에 붐비는 곳 영역·혼잡도 표시 + 편한 길이 지나는 길이 (반영 안 하는 시간에도 영역은 보여 줌)
