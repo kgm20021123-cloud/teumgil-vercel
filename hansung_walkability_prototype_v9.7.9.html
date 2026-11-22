@@ -1082,7 +1082,7 @@ function speakLang(koText){const l=LANG,info=LANGS.find(x=>x[0]===l);let text=tr
 
 </script>
 <header class="tg"><img src="bugi.png" class="bugi bugi-header" alt="" onerror="this.remove()" style="cursor:pointer" onclick="setMode('home')"><span class="logo" onclick="setMode('home')">틈길</span><span class="sub">남는 시간에 맞춰, 걷기 좋은 곳으로</span>
-<div class="modes"><button id="mRec" onclick="setMode('rec')">⏱ 남는 시간 추천</button><button id="mRoute" onclick="setMode('route')">🚶 목적지 경로 찾기</button></div><button id="installBtn" class="install-btn" hidden onclick="doInstall()">📲 앱 설치</button><button class="ver noticebtn" onclick="openNotice()" title="공지사항">📢 v9.9.3</button><button id="themeBtn" class="themebtn" onclick="toggleTheme()" title="다크 모드" aria-label="다크 모드">🌙</button><label class="langwrap" data-noi18n title="Language / 언어"><span class="globe">🌐</span><b id="langCode">KO</b><select id="langSel" class="langsel" aria-label="Language / 언어" onchange="pickLang(this.value)"></select></label><button type="button" class="mybtn" id="myBtn" onclick="openModal('myModal')" aria-label="MY"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><b>MY</b></button></header>
+<div class="modes"><button id="mRec" onclick="setMode('rec')">⏱ 남는 시간 추천</button><button id="mRoute" onclick="setMode('route')">🚶 목적지 경로 찾기</button></div><button id="installBtn" class="install-btn" hidden onclick="doInstall()">📲 앱 설치</button><button class="ver noticebtn" onclick="openNotice()" title="공지사항">📢 v9.9.4</button><button id="themeBtn" class="themebtn" onclick="toggleTheme()" title="다크 모드" aria-label="다크 모드">🌙</button><label class="langwrap" data-noi18n title="Language / 언어"><span class="globe">🌐</span><b id="langCode">KO</b><select id="langSel" class="langsel" aria-label="Language / 언어" onchange="pickLang(this.value)"></select></label><button type="button" class="mybtn" id="myBtn" onclick="openModal('myModal')" aria-label="MY"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><b>MY</b></button></header>
 <div id="installTip" class="install-tip" hidden></div>
 <div id="home"><div class="wrap"><h1>어떤 기능이 필요하신가요?</h1><p class="lead">어디로 갈지 고민될 때도, 어떻게 갈지 고민될 때도.</p>
 <div id="ttCard"></div>
@@ -3401,7 +3401,7 @@ async function doInstall(){
 <div id="noticeModal" class="modal-backdrop" onclick="if(event.target===this)closeNotice()">
  <div class="modal notice" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
   <button class="modal-close" onclick="closeNotice()" aria-label="닫기">×</button>
-  <h3 id="noticeTitle">📢 틈길 새 소식 <span class="modal-sub">v9.9.3</span></h3>
+  <h3 id="noticeTitle">📢 틈길 새 소식 <span class="modal-sub">v9.9.4</span></h3>
   <div class="nsec">최신 업데이트 (v9.9)</div>
   <div class="ni"><div class="ic">🏫</div><div><b>학교 전체 정보 업데이트<span class="nnew">NEW</span><em class="nver">v9.9.2</em></b><span>• 출입구 안내: 상상관, 탐구관, 학군단, 학송관, 연구관(상상파크), 지선관, 진리관, 우촌관(대학본부), 공학관 A·B동, 상상빌리지(기숙사), 창의관, 낙산관, 미래관(학술정보관), 인성관<br>• 건물 안 시설: 강의실·화장실·카페 등 약 990곳을 검색할 수 있고, 도착하면 몇 층으로 가면 되는지 알려 줘요.<br>• 건물 사이 연결통로 7곳을 이용해 길을 찾아요. 밤 11시~아침 7시에는 연결통로 대신 바깥 길로 안내해요.<br>• 팀원들이 직접 걸으며 조사한 정보지만, 공사·리모델링 등으로 실제와 다르거나 아직 넣지 못한 곳이 있을 수 있어요.</span></div></div>
   <div class="nsec">v9.8 업데이트</div>
