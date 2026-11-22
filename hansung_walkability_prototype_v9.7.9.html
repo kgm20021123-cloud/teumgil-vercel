@@ -1610,7 +1610,7 @@ function bombEnd(){if(!BOMB)return;BOMB.tg.concat(BOMB.cr).forEach(o=>o.setMap(n
 function guideClear(){const el=document.getElementById('guideText');if(el)el.value='';if(BOMB&&typeof bombEnd==='function')bombEnd();{const bm=document.getElementById('bombMsg');if(bm)bm.remove()}guideApply()}   // v9.8: 지우기 = 포격 모드도 끝냄
 window.addEventListener('DOMContentLoaded',()=>{let t='';try{t=localStorage.getItem('tg_guide')||''}catch(e){}if(!t)return;const el=document.getElementById('guideText');if(el){el.value=t;setTimeout(()=>guideApply(true),0)}});
 
-const NOTICE_VER='9.7.8';
+const NOTICE_VER='9.9.2';
 function openNotice(){document.getElementById('noticeModal').classList.add('show')}
 function closeNotice(){document.getElementById('noticeModal').classList.remove('show');try{localStorage.setItem('tg_notice_seen',NOTICE_VER)}catch(e){}}
 window.addEventListener('load',()=>{let seen=null;try{seen=localStorage.getItem('tg_notice_seen')}catch(e){}if(seen!==NOTICE_VER&&!(window.tgCoachWill&&tgCoachWill()))setTimeout(openNotice,600)});   // v9.8.1: 기능 소개가 뜰 때는 새 소식을 띄우지 않음
